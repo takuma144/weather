@@ -7,10 +7,11 @@
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#37352f;--sub:#787774;--line:#e3e2e0;--max:#d93025;--min:#1a67d2}
 @media (prefers-color-scheme:dark){:root{--bg:#191919;--fg:#e6e6e4;--sub:#9b9b9b;--line:#373737;--max:#ff8a80;--min:#8ab4f8}}
-body{margin:0;padding:10px;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
+body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
 h1{font-size:14px;margin:0 0 6px}
-#days{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));border-top:1px solid var(--line)}
-.day{padding:8px 4px;text-align:center}
+#days{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line)}
+#days::-webkit-scrollbar{display:none}
+.day{flex:1 0 80px;padding:8px 4px;text-align:center}
 .icon{display:block;width:48px;height:40px;margin:2px auto;line-height:40px}
 .sub{color:var(--sub);font-size:11px}
 .max{color:var(--max)}

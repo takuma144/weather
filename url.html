@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>埋め込みURLの取得</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:640px;margin:0 auto;padding:16px;font:14px/1.6 system-ui,sans-serif}
+h1{font-size:18px}
+label{display:block;margin:12px 0}
+select,input{width:100%;box-sizing:border-box;padding:6px;font:inherit}
+button{margin-top:8px;padding:6px 16px;font:inherit}
+iframe{width:100%;height:220px;margin-top:16px;border:1px solid #8886;border-radius:6px}
+</style>
+</head>
+<body>
+<h1>天気ウィジェットの埋め込みURL</h1>
+<label>府県<select id="area"></select></label>
+<label>地点<select id="sub"></select></label>
+<label>埋め込みURL<input id="url" readonly></label>
+<button id="copy" disabled>コピー</button>
+<span id="msg" role="status"></span>
+<iframe id="preview" title="プレビュー"></iframe>
+<script>
+const JMA = 'https://www.jma.go.jp/bosai';
+const $ = id => document.getElementById(id);
+
+const getJson = async url => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+};
+
+function update() {
+  const url = new URL('index.html', location.href);
+  url.search = new URLSearchParams({area: $('area').value, sub: $('sub').value});
+  $('url').value = $('preview').src = url.href;
+  $('copy').disabled = false;
+  $('msg').textContent = '';
+}
+
+async function loadPoints() {
+  const office = $('area').value;
+  $('sub').replaceChildren();
+  $('url').value = '';
+  $('copy').disabled = true;
+  $('preview').removeAttribute('src');
+  $('msg').textContent = '読み込み中…';
+  try {
+    const [data] = await getJson(`${JMA}/forecast/data/forecast/${office}.json`);
+    if (office !== $('area').value) return; // 読み込み中に府県が変わった
+    $('sub').replaceChildren(...data.timeSeries[2].areas.map(a => new Option(a.area.name, a.area.code)));
+    update();
+  } catch (e) {
+    $('msg').textContent = 'この府県の予報を取得できませんでした。';
+  }
+}
+
+$('area').onchange = loadPoints;
+$('sub').onchange = update;
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('url').value);
+    $('msg').textContent = 'コピーしました';
+  } catch (e) {
+    $('url').select();
+    $('msg').textContent = '選択したURLを手動でコピーしてください';
+  }
+};
+
+getJson(`${JMA}/common/const/area.json`).then(({offices}) => {
+  $('area').replaceChildren(...Object.entries(offices).map(([code, o]) => new Option(o.name, code)));
+  $('area').value = '130000';
+  loadPoints();
+}).catch(() => $('msg').textContent = '府県の一覧を取得できませんでした。');
+</script>
+</body>
+</html>
