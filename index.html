@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天気</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#37352f;--sub:#787774;--line:#e3e2e0;--max:#d93025;--min:#1a67d2}
+@media (prefers-color-scheme:dark){:root{--bg:#191919;--fg:#e6e6e4;--sub:#9b9b9b;--line:#373737;--max:#ff8a80;--min:#8ab4f8}}
+body{margin:0;padding:10px;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
+h1{font-size:14px;margin:0 0 6px}
+#days{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));border-top:1px solid var(--line)}
+.day{padding:8px 4px;text-align:center}
+.icon{font-size:24px}
+.sub{color:var(--sub);font-size:11px}
+.max{color:var(--max)}
+.min,.sat{color:var(--min)}
+.sun{color:var(--max)}
+</style>
+</head>
+<body>
+<h1 id="title">読み込み中…</h1>
+<div id="days"></div>
+<script>
+// 使い方: index.html?area=130000&sub=130010
+const q = new URLSearchParams(location.search);
+const office = q.get('area') || '130000';
+const sub = q.get('sub');
+
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  e.textContent = text;
+  return e;
+};
+
+// weatherCodes と表示の対応（気象庁の天気予報ページの TELOPS）
+// 取得元: https://github.com/aoirint/aoirint_jmapy
+const CODES = {
+  100:'晴',101:'晴時々曇',102:'晴一時雨',103:'晴時々雨',104:'晴一時雪',105:'晴時々雪',
+  106:'晴一時雨か雪',107:'晴時々雨か雪',108:'晴一時雨か雷雨',110:'晴後時々曇',111:'晴後曇',112:'晴後一時雨',
+  113:'晴後時々雨',114:'晴後雨',115:'晴後一時雪',116:'晴後時々雪',117:'晴後雪',118:'晴後雨か雪',
+  119:'晴後雨か雷雨',120:'晴朝夕一時雨',121:'晴朝の内一時雨',122:'晴夕方一時雨',123:'晴山沿い雷雨',124:'晴山沿い雪',
+  125:'晴午後は雷雨',126:'晴昼頃から雨',127:'晴夕方から雨',128:'晴夜は雨',130:'朝の内霧後晴',131:'晴明け方霧',
+  132:'晴朝夕曇',140:'晴時々雨で雷を伴う',160:'晴一時雪か雨',170:'晴時々雪か雨',181:'晴後雪か雨',200:'曇',
+  201:'曇時々晴',202:'曇一時雨',203:'曇時々雨',204:'曇一時雪',205:'曇時々雪',206:'曇一時雨か雪',
+  207:'曇時々雨か雪',208:'曇一時雨か雷雨',209:'霧',210:'曇後時々晴',211:'曇後晴',212:'曇後一時雨',
+  213:'曇後時々雨',214:'曇後雨',215:'曇後一時雪',216:'曇後時々雪',217:'曇後雪',218:'曇後雨か雪',
+  219:'曇後雨か雷雨',220:'曇朝夕一時雨',221:'曇朝の内一時雨',222:'曇夕方一時雨',223:'曇日中時々晴',224:'曇昼頃から雨',
+  225:'曇夕方から雨',226:'曇夜は雨',228:'曇昼頃から雪',229:'曇夕方から雪',230:'曇夜は雪',231:'曇海上海岸は霧か霧雨',
+  240:'曇時々雨で雷を伴う',250:'曇時々雪で雷を伴う',260:'曇一時雪か雨',270:'曇時々雪か雨',281:'曇後雪か雨',300:'雨',
+  301:'雨時々晴',302:'雨時々止む',303:'雨時々雪',304:'雨か雪',306:'大雨',308:'雨で暴風を伴う',
+  309:'雨一時雪',311:'雨後晴',313:'雨後曇',314:'雨後時々雪',315:'雨後雪',316:'雨か雪後晴',
+  317:'雨か雪後曇',320:'朝の内雨後晴',321:'朝の内雨後曇',322:'雨朝晩一時雪',323:'雨昼頃から晴',324:'雨夕方から晴',
+  325:'雨夜は晴',326:'雨夕方から雪',327:'雨夜は雪',328:'雨一時強く降る',329:'雨一時みぞれ',340:'雪か雨',
+  350:'雨で雷を伴う',361:'雪か雨後晴',371:'雪か雨後曇',400:'雪',401:'雪時々晴',402:'雪時々止む',
+  403:'雪時々雨',405:'大雪',406:'風雪強い',407:'暴風雪',409:'雪一時雨',411:'雪後晴',
+  413:'雪後曇',414:'雪後雨',420:'朝の内雪後晴',421:'朝の内雪後曇',422:'雪昼頃から雨',423:'雪夕方から雨',
+  425:'雪一時強く降る',426:'雪後みぞれ',427:'雪一時みぞれ',450:'雪で雷を伴う'
+};
+const ICONS = {'晴':'☀️','曇':'☁️','雨':'🌧️','雪':'❄️'};
+const toWeather = code => {
+  const label = CODES[code] || '';
+  const icon = [...new Set(label.match(/晴|曇|雨|雪/g))].slice(0, 2).map(k => ICONS[k]).join('');
+  return [icon || '—', label || '不明'];
+};
+
+// 祝日一覧（取得できないときは土日だけ色を付ける）
+const holidays = fetch('https://holidays-jp.github.io/api/v1/date.json')
+  .then(r => r.ok ? r.json() : {})
+  .catch(() => ({}));
+
+async function load() {
+  try {
+    const res = await fetch(`https://www.jma.go.jp/bosai/forecast/data/forecast/${encodeURIComponent(office)}.json`, {cache: 'no-cache'});
+    if (!res.ok) throw new Error(res.status);
+    const [data, week] = await res.json();
+    const [weather, pop, temp] = data.timeSeries;
+    const [wWeather, wTemp] = week.timeSeries;
+
+    const i = Math.max(0, weather.areas.findIndex(a => a.area.code === sub));
+    const w = weather.areas[i];
+    const p = pop.areas[i];
+    const t = temp.areas[i] || temp.areas[0];
+    // 週間予報は区域の分け方が違う府県があるので、コードで探して無ければ先頭を使う
+    const ww = wWeather.areas.find(a => a.area.code === w.area.code) || wWeather.areas[0];
+    const wt = wTemp.areas.find(a => a.area.code === t.area.code) || wTemp.areas[0];
+
+    const days = {};
+    const day = time => days[time.slice(0, 10)] ??= {pops: []};
+
+    // 週間予報を入れてから、詳しい直近の予報で上書きする
+    wWeather.timeDefines.forEach((td, n) => {
+      const d = day(td);
+      d.code = ww.weatherCodes[n];
+      if (ww.pops[n]) d.weekPop = ww.pops[n];
+    });
+    wTemp.timeDefines.forEach((td, n) => {
+      const d = day(td);
+      if (wt.tempsMin[n]) d.min = wt.tempsMin[n];
+      if (wt.tempsMax[n]) d.max = wt.tempsMax[n];
+    });
+    weather.timeDefines.forEach((td, n) => {
+      const d = day(td);
+      d.code = w.weatherCodes[n];
+    });
+    pop.timeDefines.forEach((td, n) => {
+      if (p.pops[n] !== '') day(td).pops.push(Number(p.pops[n]));
+    });
+    const reportDay = data.reportDatetime.slice(0, 10);
+    temp.timeDefines.forEach((td, n) => {
+      const d = day(td);
+      if (td.slice(11, 13) === '09') d.max = t.temps[n];
+      else if (td.slice(0, 10) !== reportDay) d.min = t.temps[n]; // 当日の0時の値は最低気温ではない
+    });
+
+    const hol = await holidays;
+    const boxes = Object.keys(days).sort().slice(0, 7).map(date => {
+      const d = days[date];
+      const [icon, label] = toWeather(d.code);
+      const rain = d.pops.length ? Math.max(...d.pops) : d.weekPop;
+
+      const temps = el('div', '', '');
+      temps.append(el('span', 'max', String(d.max ?? '-')), ' / ', el('span', 'min', String(d.min ?? '-')));
+
+      const box = el('div', 'day', '');
+      const dow = new Date(date + 'T00:00:00Z').getUTCDay();
+      const color = hol[date] || dow === 0 ? 'sun' : dow === 6 ? 'sat' : '';
+      box.append(
+        el('div', color, new Date(date + 'T12:00:00+09:00').toLocaleDateString('ja-JP', {month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'Asia/Tokyo'})),
+        el('div', 'icon', icon),
+        el('div', 'sub', label),
+        temps,
+        el('div', '', `💧${rain ?? '-'}%`)
+      );
+      return box;
+    });
+
+    document.getElementById('title').textContent = `${w.area.name}の天気`;
+    document.getElementById('days').replaceChildren(...boxes);
+  } catch (e) {
+    document.getElementById('title').textContent = '天気を取得できませんでした。地域番号を確認してください。';
+    console.error(e);
+  }
+}
+
+load();
+setInterval(load, 30 * 60 * 1000);
+</script>
+</body>
+</html>
